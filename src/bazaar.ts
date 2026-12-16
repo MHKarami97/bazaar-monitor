@@ -8,7 +8,7 @@ export const appUrl = (app: App) => `https://cafebazaar.ir/app/${app.package}`;
 export class BazaarClient {
   async newReviews(app: App, seen: Set<number>, readAll: boolean): Promise<Review[]> {
     const found: Review[] = [];
-    let url: string | null = REVIEWS_URL;
+    let url: string | null = `${REVIEWS_URL}?is_replied=false`;
 
     for (let page = 0; url && page < MAX_PAGES; page++) {
       const response: Response = await fetch(url, { headers: { "CAFEBAZAAR-PISHKHAN-API-SECRET": app.token } });
