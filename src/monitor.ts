@@ -21,8 +21,18 @@ export class Monitor extends DurableObject<Env> {
   }
 
   async runNow(): Promise<string> {
+    const chatIds = await this.resolveChatIds();
+    if (!chatIds.length) return "No Telegram chat registered. Send /start to the bot from an allowed username first.";
     await this.ctx.storage.setAlarm(Date.now() + 1000);
     return "Scheduled. Next runs repeat every 12 hours.";
+  }
+
+  async telegramStatus(): Promise<{ allowed: string[]; registered: string[] }> {
+    const registered: string[] = [];
+    for (const username of this.usernames) {
+      if ((await this.ctx.storage.get<number>(`telegram:chat:${username}`)) != null) registered.push(username);
+    }
+    return { allowed: this.usernames, registered };
   }
 
   async nextRun(): Promise<string> {
@@ -57,12 +67,17 @@ export class Monitor extends DurableObject<Env> {
     ]);
   }
 
-  private async sendTelegram(blocks: string[]): Promise<void> {
+  private async resolveChatIds(): Promise<string[]> {
     const chatIds: string[] = [];
     for (const username of this.usernames) {
       const chatId = await this.ctx.storage.get<number>(`telegram:chat:${username}`);
       if (chatId != null) chatIds.push(String(chatId));
     }
+    return chatIds;
+  }
+
+  private async sendTelegram(blocks: string[]): Promise<void> {
+    const chatIds = await this.resolveChatIds();
     if (!chatIds.length) throw new Error("No Telegram chat registered; send /start to the bot from an allowed username first");
     await this.telegram.send(chatIds, blocks);
   }

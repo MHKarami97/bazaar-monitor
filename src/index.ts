@@ -14,6 +14,7 @@ export default {
 
     if (request.method === "POST" && pathname === "/run") return new Response(await monitor.runNow());
     if (pathname === "/status") return new Response(await monitor.nextRun());
+    if (pathname === "/telegram/status") return Response.json(await monitor.telegramStatus());
     return new Response("Not found", { status: 404 });
   },
 };

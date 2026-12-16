@@ -15,7 +15,9 @@ curl.exe -H "Authorization: Bearer ADMIN_KEY" https://bazaar-monitor.YOUR-SUBDOM
 - Telegram messages are sent only to the usernames listed in `telegram.usernames`.
 - After deploying, set the bot webhook (replace placeholders):
   ```powershell
-  curl.exe "https://api.telegram.org/botBOT_TOKEN/setWebhook" -H "Content-Type: application/json" -d '{\"url\":\"https://bazaar-monitor.YOUR-SUBDOMAIN.workers.dev/telegram/webhook\",\"secret_token\":\"WEBHOOK_SECRET\",\"allowed_updates\":[\"message\"]}'
+  $body = @{ url = "https://bazaar-monitor.YOUR-SUBDOMAIN.workers.dev/telegram/webhook"; secret_token = "WEBHOOK_SECRET"; allowed_updates = @("message") } | ConvertTo-Json
+  Invoke-RestMethod -Method Post -Uri "https://api.telegram.org/botBOT_TOKEN/setWebhook" -ContentType "application/json" -Body $body
   ```
 - Each allowed user must send `/start` (or any message) to the bot once so the bot learns their `chat_id`.
+- Check Telegram setup: `curl.exe -H "Authorization: Bearer ADMIN_KEY" https://bazaar-monitor.YOUR-SUBDOMAIN.workers.dev/telegram/status`
 - Never commit `apps.config.json`.
