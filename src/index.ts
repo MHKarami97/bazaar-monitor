@@ -15,6 +15,8 @@ export default {
     if (request.method === "POST" && pathname === "/run") return new Response(await monitor.runNow());
     if (pathname === "/status") return new Response(await monitor.nextRun());
     if (pathname === "/telegram/status") return Response.json(await monitor.telegramStatus());
+    if (request.method === "POST" && pathname === "/telegram/setup") return handleTelegramSetup(request, env);
+    if (pathname === "/telegram/webhook-info") return telegramApi(env, "getWebhookInfo");
     return new Response("Not found", { status: 404 });
   },
 };
@@ -32,4 +34,28 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     await monitor.registerChat(username, chatId);
   }
   return new Response("OK");
+}
+
+async function handleTelegramSetup(request: Request, env: Env): Promise<Response> {
+  if (!env.TELEGRAM_WEBHOOK_SECRET) return new Response("TELEGRAM_WEBHOOK_SECRET is not configured", { status: 500 });
+  if (!/^[A-Za-z0-9_-]{1,256}$/.test(env.TELEGRAM_WEBHOOK_SECRET))
+    return new Response("TELEGRAM_WEBHOOK_SECRET must be 1-256 characters using only letters, digits, '_' or '-'", { status: 400 });
+  const url = `${new URL(request.url).origin}/telegram/webhook`;
+  return telegramApi(env, "setWebhook", {
+    url,
+    secret_token: env.TELEGRAM_WEBHOOK_SECRET,
+    allowed_updates: ["message"],
+  });
+}
+
+async function telegramApi(env: Env, method: string, payload?: unknown): Promise<Response> {
+  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+    method: payload === undefined ? "GET" : "POST",
+    headers: payload === undefined ? undefined : { "Content-Type": "application/json" },
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  });
+  return new Response(await response.text(), {
+    status: response.status,
+    headers: { "Content-Type": "application/json" },
+  });
 }

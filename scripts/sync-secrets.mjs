@@ -17,6 +17,8 @@ const usernames = (config.telegram.usernames ?? [])
   .filter(Boolean);
 if (!usernames.length) throw new Error("telegram.usernames must contain at least one username");
 if (!config.telegram.webhookSecret) throw new Error("telegram.webhookSecret is required");
+if (!/^[A-Za-z0-9_-]{1,256}$/.test(config.telegram.webhookSecret))
+  throw new Error("telegram.webhookSecret must be 1-256 characters using only letters, digits, '_' or '-'");
 
 const secrets = {
   TELEGRAM_BOT_TOKEN: config.telegram.botToken,
