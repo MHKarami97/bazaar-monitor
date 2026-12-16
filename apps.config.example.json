@@ -1,8 +1,7 @@
 {
   "telegram": {
     "botToken": "123456:ABC",
-    "usernames": ["mhkarami97"],
-    "webhookSecret": "a-long-random-string"
+    "chatIds": ["123456789"]
   },
   "adminKey": "a-long-random-string",
   "apps": [

@@ -12,27 +12,16 @@ interface Progress { index: number; lines: string[]; newReviews: number }
 export class Monitor extends DurableObject<Env> {
   private readonly bazaar = new BazaarClient();
   private readonly telegram = new TelegramNotifier(this.env.TELEGRAM_BOT_TOKEN);
-  private readonly usernames = parseUsernames(this.env.TELEGRAM_USERNAMES);
-
-  async registerChat(username: string, chatId: number): Promise<void> {
-    const normalized = normalizeUsername(username);
-    if (!this.usernames.includes(normalized)) return;
-    await this.ctx.storage.put(`telegram:chat:${normalized}`, chatId);
-  }
+  private readonly chatIds = parseChatIds(this.env.TELEGRAM_CHAT_IDS);
 
   async runNow(): Promise<string> {
-    const chatIds = await this.resolveChatIds();
-    if (!chatIds.length) return "No Telegram chat registered. Send /start to the bot from an allowed username first.";
+    if (!this.chatIds.length) return "No Telegram chat IDs configured. Set telegram.chatIds in apps.config.json and run npm run secrets.";
     await this.ctx.storage.setAlarm(Date.now() + 1000);
     return "Scheduled. Next runs repeat every 12 hours.";
   }
 
-  async telegramStatus(): Promise<{ allowed: string[]; registered: string[] }> {
-    const registered: string[] = [];
-    for (const username of this.usernames) {
-      if ((await this.ctx.storage.get<number>(`telegram:chat:${username}`)) != null) registered.push(username);
-    }
-    return { allowed: this.usernames, registered };
+  async telegramStatus(): Promise<{ chatIds: string[] }> {
+    return { chatIds: this.chatIds };
   }
 
   async nextRun(): Promise<string> {
@@ -67,19 +56,9 @@ export class Monitor extends DurableObject<Env> {
     ]);
   }
 
-  private async resolveChatIds(): Promise<string[]> {
-    const chatIds: string[] = [];
-    for (const username of this.usernames) {
-      const chatId = await this.ctx.storage.get<number>(`telegram:chat:${username}`);
-      if (chatId != null) chatIds.push(String(chatId));
-    }
-    return chatIds;
-  }
-
   private async sendTelegram(blocks: string[]): Promise<void> {
-    const chatIds = await this.resolveChatIds();
-    if (!chatIds.length) throw new Error("No Telegram chat registered; send /start to the bot from an allowed username first");
-    await this.telegram.send(chatIds, blocks);
+    if (!this.chatIds.length) throw new Error("No Telegram chat IDs configured; set telegram.chatIds in apps.config.json and run npm run secrets");
+    await this.telegram.send(this.chatIds, blocks);
   }
 
   private loadApps(): App[] {
@@ -140,12 +119,8 @@ export class Monitor extends DurableObject<Env> {
   }
 }
 
-function normalizeUsername(username: string): string {
-  return username.trim().replace(/^@/, "").toLowerCase();
-}
-
-function parseUsernames(raw: string): string[] {
+function parseChatIds(raw: string): string[] {
   const parsed: unknown = JSON.parse(raw);
-  if (!Array.isArray(parsed)) throw new Error("TELEGRAM_USERNAMES must be a JSON array");
-  return parsed.map((u) => normalizeUsername(String(u))).filter(Boolean);
+  if (!Array.isArray(parsed)) throw new Error("TELEGRAM_CHAT_IDS must be a JSON array");
+  return parsed.map((id) => String(id).trim()).filter(Boolean);
 }
