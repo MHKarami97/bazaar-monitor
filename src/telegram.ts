@@ -24,7 +24,7 @@ export class TelegramNotifier {
     const response = await fetch(`https://api.telegram.org/bot${this.botToken}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, link_preview_options: { is_disabled: true } }),
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML", link_preview_options: { is_disabled: true } }),
     });
     if (!response.ok) throw new Error(`Telegram HTTP ${response.status}`);
   }

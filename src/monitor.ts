@@ -7,7 +7,14 @@ const INTERVAL_MS = 12 * 60 * 60 * 1000;
 const BATCH_DELAY_MS = 60 * 1000;
 const BATCH_SIZE = 8; // keeps each run under the 50 subrequest limit of the free plan
 
-interface Progress { index: number; lines: string[]; newReviews: number }
+interface AppReport {
+  line: string;
+  installs: number;
+  ratingCount: number;
+  rating: number;
+}
+interface Progress { index: number; newReviews: number; items: AppReport[] }
+interface StatsReport { text: string; installs: number; ratingCount: number; rating: number }
 interface LastRun {
   startedAt: string;
   finishedAt: string;
@@ -63,7 +70,14 @@ export class Monitor extends DurableObject<Env> {
     const startedAt = new Date().toISOString();
 
     const apps = this.loadApps();
-    const progress = (await this.ctx.storage.get<Progress>("progress")) ?? { index: 0, lines: [], newReviews: 0 };
+    const stored = await this.ctx.storage.get<Progress & { lines?: string[] }>("progress");
+    const progress: Progress = stored
+      ? {
+          index: stored.index,
+          newReviews: stored.newReviews,
+          items: stored.items ?? (stored.lines ?? []).map((line) => ({ line, installs: -1, ratingCount: -1, rating: -1 })),
+        }
+      : { index: 0, newReviews: 0, items: [] };
 
     for (const app of apps.slice(progress.index, progress.index + BATCH_SIZE)) {
       await this.checkApp(app, progress);
@@ -78,9 +92,12 @@ export class Monitor extends DurableObject<Env> {
 
     await this.ctx.storage.delete("progress");
     const next = new Date(Date.now() + INTERVAL_MS).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" });
+    const lines = [...progress.items]
+      .sort((a, b) => b.installs - a.installs || b.ratingCount - a.ratingCount || b.rating - a.rating)
+      .map((item) => item.line);
     const report = [
       `📊 گزارش کافه‌بازار\nتعداد اپ: ${apps.length} | نظر جدید: ${progress.newReviews}`,
-      ...progress.lines,
+      ...lines,
       `⏰ اجرای بعدی: ${next}`,
     ];
     const lastRun: LastRun = {
@@ -88,7 +105,7 @@ export class Monitor extends DurableObject<Env> {
       finishedAt: new Date().toISOString(),
       totalApps: apps.length,
       newReviews: progress.newReviews,
-      lines: progress.lines,
+      lines,
       reportSent: false,
     };
     await this.ctx.storage.put("lastRun", lastRun);
@@ -119,14 +136,22 @@ export class Monitor extends DurableObject<Env> {
       errors.push(String(error));
     }
 
-    let line = `📱 ${app.name}`;
+    let line = `📱 <b>${escapeHtml(app.name)}</b>`;
+    let stats: StatsReport | null = null;
     try {
-      line += await this.describeStats(app);
+      stats = await this.describeStats(app);
+      line += stats.text;
     } catch (error) {
       errors.push(String(error));
     }
 
-    progress.lines.push(errors.length ? `${line}\n⚠️ ${errors.join(" | ")}` : line);
+    if (errors.length) line += `\n⚠️ ${escapeHtml(errors.join(" | "))}`;
+    progress.items.push({
+      line,
+      installs: stats?.installs ?? -1,
+      ratingCount: stats?.ratingCount ?? -1,
+      rating: stats?.rating ?? -1,
+    });
   }
 
   private async checkReviews(app: App): Promise<number> {
@@ -139,7 +164,7 @@ export class Monitor extends DurableObject<Env> {
     if (stored && reviews.length) {
       await this.sendTelegram(
         [...reviews].reverse().map(
-          (r) => `💬 نظر جدید برای ${app.name}\n${"⭐".repeat(r.rate)}\n${(r.text ?? "").slice(0, 1000)}\n${appUrl(app)}`,
+          (r) => `💬 نظر جدید برای <b>${escapeHtml(app.name)}</b>\n${"⭐".repeat(r.rate)}\n${escapeHtml((r.text ?? "").slice(0, 1000))}\n${appUrl(app)}`,
         ),
       );
     }
@@ -149,7 +174,7 @@ export class Monitor extends DurableObject<Env> {
     return stored ? reviews.length : 0;
   }
 
-  private async describeStats(app: App): Promise<string> {
+  private async describeStats(app: App): Promise<StatsReport> {
     const key = `stats:${app.package}`;
     const previous = await this.ctx.storage.get<Stats>(key);
     const current = await this.bazaar.stats(app);
@@ -157,11 +182,33 @@ export class Monitor extends DurableObject<Env> {
 
     const added = previous?.ratingCount != null && current.ratingCount != null
       ? current.ratingCount - previous.ratingCount : 0;
-    const changed = previous?.installs && previous.installs !== current.installs ? ` (قبلاً ${previous.installs})` : "";
+    const changed = previous?.installs && previous.installs !== current.installs
+      ? ` (قبلاً ${escapeHtml(previous.installs)})` : "";
+    const installs = current.installs ?? "نامشخص";
+    const rating = current.rating?.toFixed(1) ?? "-";
+    const ratingCount = current.ratingCount ?? "-";
 
-    return `\nنصب از بازار: ${current.installs ?? "نامشخص"}${changed}` +
-      `\nامتیاز: ${current.rating?.toFixed(1) ?? "-"} از ${current.ratingCount ?? "-"} رأی${added ? ` (${added > 0 ? "+" : ""}${added})` : ""}`;
+    return {
+      text: `\n📥 نصب از بازار: <b>${escapeHtml(installs)}</b>${changed}` +
+        `\n⭐ امتیاز: <b>${escapeHtml(rating)}</b> از <b>${escapeHtml(String(ratingCount))}</b> رأی${added ? ` (${added > 0 ? "+" : ""}${added})` : ""}`,
+      installs: parseInstalls(current.installs),
+      ratingCount: current.ratingCount ?? -1,
+      rating: current.rating ?? -1,
+    };
   }
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function parseInstalls(value: string | null): number {
+  if (!value) return -1;
+  const match = value.replace(/,/g, "").match(/([\d.]+)\s*(Thousand|Million|[KM])?/i);
+  if (!match) return -1;
+  const unit = (match[2] ?? "").toLowerCase();
+  const multiplier = unit === "k" || unit === "thousand" ? 1e3 : unit === "m" || unit === "million" ? 1e6 : 1;
+  return Number(match[1]) * multiplier;
 }
 
 function parseChatIds(raw: string): string[] {
