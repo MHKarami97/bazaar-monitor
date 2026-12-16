@@ -1,0 +1,8 @@
+{
+  "telegram": { "botToken": "123456:ABC", "chatId": "123456789" },
+  "adminKey": "a-long-random-string",
+  "apps": [
+    { "name": "اپ اول", "package": "ir.example.first", "token": "PISHKHAN_TOKEN_1" },
+    { "name": "اپ دوم", "package": "ir.example.second", "token": "PISHKHAN_TOKEN_2" }
+  ]
+}

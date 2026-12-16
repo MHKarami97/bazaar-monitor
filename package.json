@@ -1,0 +1,7 @@
+{
+  "name": "bazaar-monitor",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy", "secrets": "node scripts/sync-secrets.mjs" },
+  "devDependencies": { "wrangler": "^4.0.0", "@cloudflare/workers-types": "^4.0.0", "typescript": "^5.6.0" }
+}
