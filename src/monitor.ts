@@ -11,7 +11,14 @@ interface Progress { index: number; lines: string[]; newReviews: number }
 
 export class Monitor extends DurableObject<Env> {
   private readonly bazaar = new BazaarClient();
-  private readonly telegram = new TelegramNotifier(this.env.TELEGRAM_BOT_TOKEN, this.env.TELEGRAM_CHAT_ID);
+  private readonly telegram = new TelegramNotifier(this.env.TELEGRAM_BOT_TOKEN);
+  private readonly usernames = parseUsernames(this.env.TELEGRAM_USERNAMES);
+
+  async registerChat(username: string, chatId: number): Promise<void> {
+    const normalized = normalizeUsername(username);
+    if (!this.usernames.includes(normalized)) return;
+    await this.ctx.storage.put(`telegram:chat:${normalized}`, chatId);
+  }
 
   async runNow(): Promise<string> {
     await this.ctx.storage.setAlarm(Date.now() + 1000);
@@ -43,11 +50,21 @@ export class Monitor extends DurableObject<Env> {
 
     await this.ctx.storage.delete("progress");
     const next = new Date(Date.now() + INTERVAL_MS).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" });
-    await this.telegram.send([
+    await this.sendTelegram([
       `📊 گزارش کافه‌بازار\nتعداد اپ: ${apps.length} | نظر جدید: ${progress.newReviews}`,
       ...progress.lines,
       `⏰ اجرای بعدی: ${next}`,
     ]);
+  }
+
+  private async sendTelegram(blocks: string[]): Promise<void> {
+    const chatIds: string[] = [];
+    for (const username of this.usernames) {
+      const chatId = await this.ctx.storage.get<number>(`telegram:chat:${username}`);
+      if (chatId != null) chatIds.push(String(chatId));
+    }
+    if (!chatIds.length) throw new Error("No Telegram chat registered; send /start to the bot from an allowed username first");
+    await this.telegram.send(chatIds, blocks);
   }
 
   private loadApps(): App[] {
@@ -81,7 +98,7 @@ export class Monitor extends DurableObject<Env> {
 
     // The first run only records existing reviews
     if (stored && reviews.length) {
-      await this.telegram.send(
+      await this.sendTelegram(
         [...reviews].reverse().map(
           (r) => `💬 نظر جدید برای ${app.name}\n${"⭐".repeat(r.rate)}\n${(r.text ?? "").slice(0, 1000)}\n${appUrl(app)}`,
         ),
@@ -106,4 +123,14 @@ export class Monitor extends DurableObject<Env> {
     return `\nنصب از بازار: ${current.installs ?? "نامشخص"}${changed}` +
       `\nامتیاز: ${current.rating?.toFixed(1) ?? "-"} از ${current.ratingCount ?? "-"} رأی${added ? ` (${added > 0 ? "+" : ""}${added})` : ""}`;
   }
+}
+
+function normalizeUsername(username: string): string {
+  return username.trim().replace(/^@/, "").toLowerCase();
+}
+
+function parseUsernames(raw: string): string[] {
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw new Error("TELEGRAM_USERNAMES must be a JSON array");
+  return parsed.map((u) => normalizeUsername(String(u))).filter(Boolean);
 }

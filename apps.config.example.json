@@ -1,5 +1,9 @@
 {
-  "telegram": { "botToken": "123456:ABC", "chatId": "123456789" },
+  "telegram": {
+    "botToken": "123456:ABC",
+    "usernames": ["mhkarami97"],
+    "webhookSecret": "a-long-random-string"
+  },
   "adminKey": "a-long-random-string",
   "apps": [
     { "name": "اپ اول", "package": "ir.example.first", "token": "PISHKHAN_TOKEN_1" },

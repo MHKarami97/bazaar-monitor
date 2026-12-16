@@ -12,9 +12,16 @@ for (const app of config.apps) {
   else current.push(app);
 }
 
+const usernames = (config.telegram.usernames ?? [])
+  .map((u) => String(u).trim().replace(/^@/, "").toLowerCase())
+  .filter(Boolean);
+if (!usernames.length) throw new Error("telegram.usernames must contain at least one username");
+if (!config.telegram.webhookSecret) throw new Error("telegram.webhookSecret is required");
+
 const secrets = {
   TELEGRAM_BOT_TOKEN: config.telegram.botToken,
-  TELEGRAM_CHAT_ID: String(config.telegram.chatId),
+  TELEGRAM_USERNAMES: JSON.stringify(usernames),
+  TELEGRAM_WEBHOOK_SECRET: config.telegram.webhookSecret,
   ADMIN_KEY: config.adminKey,
   APPS_COUNT: String(chunks.length),
   ...Object.fromEntries(chunks.map((chunk, i) => [`APPS_${i}`, JSON.stringify(chunk)])),

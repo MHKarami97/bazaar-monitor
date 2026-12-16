@@ -12,4 +12,10 @@ curl.exe -H "Authorization: Bearer ADMIN_KEY" https://bazaar-monitor.YOUR-SUBDOM
 
 - Run `/run` once. The alarm then repeats every 12 hours.
 - After editing the app list, run `npm run secrets` again.
+- Telegram messages are sent only to the usernames listed in `telegram.usernames`.
+- After deploying, set the bot webhook (replace placeholders):
+  ```powershell
+  curl.exe "https://api.telegram.org/botBOT_TOKEN/setWebhook" -H "Content-Type: application/json" -d '{\"url\":\"https://bazaar-monitor.YOUR-SUBDOMAIN.workers.dev/telegram/webhook\",\"secret_token\":\"WEBHOOK_SECRET\",\"allowed_updates\":[\"message\"]}'
+  ```
+- Each allowed user must send `/start` (or any message) to the bot once so the bot learns their `chat_id`.
 - Never commit `apps.config.json`.
