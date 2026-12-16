@@ -8,6 +8,15 @@ const BATCH_DELAY_MS = 60 * 1000;
 const BATCH_SIZE = 8; // keeps each run under the 50 subrequest limit of the free plan
 
 interface Progress { index: number; lines: string[]; newReviews: number }
+interface LastRun {
+  startedAt: string;
+  finishedAt: string;
+  totalApps: number;
+  newReviews: number;
+  lines: string[];
+  reportSent: boolean;
+  error?: string;
+}
 
 export class Monitor extends DurableObject<Env> {
   private readonly bazaar = new BazaarClient();
@@ -29,9 +38,29 @@ export class Monitor extends DurableObject<Env> {
     return time ? new Date(time).toISOString() : "not scheduled";
   }
 
+  async runStatus(): Promise<{
+    nextAlarm: string | null;
+    chatIds: string[];
+    progress: Progress | null;
+    lastRun: LastRun | null;
+  }> {
+    const [alarm, progress, lastRun] = await Promise.all([
+      this.ctx.storage.getAlarm(),
+      this.ctx.storage.get<Progress>("progress"),
+      this.ctx.storage.get<LastRun>("lastRun"),
+    ]);
+    return {
+      nextAlarm: alarm ? new Date(alarm).toISOString() : null,
+      chatIds: this.chatIds,
+      progress: progress ?? null,
+      lastRun: lastRun ?? null,
+    };
+  }
+
   async alarm(): Promise<void> {
     // Scheduled first so a crash cannot break the chain
     await this.ctx.storage.setAlarm(Date.now() + INTERVAL_MS);
+    const startedAt = new Date().toISOString();
 
     const apps = this.loadApps();
     const progress = (await this.ctx.storage.get<Progress>("progress")) ?? { index: 0, lines: [], newReviews: 0 };
@@ -49,11 +78,27 @@ export class Monitor extends DurableObject<Env> {
 
     await this.ctx.storage.delete("progress");
     const next = new Date(Date.now() + INTERVAL_MS).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" });
-    await this.sendTelegram([
+    const report = [
       `📊 گزارش کافه‌بازار\nتعداد اپ: ${apps.length} | نظر جدید: ${progress.newReviews}`,
       ...progress.lines,
       `⏰ اجرای بعدی: ${next}`,
-    ]);
+    ];
+    const lastRun: LastRun = {
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      totalApps: apps.length,
+      newReviews: progress.newReviews,
+      lines: progress.lines,
+      reportSent: false,
+    };
+    await this.ctx.storage.put("lastRun", lastRun);
+    try {
+      await this.sendTelegram(report);
+    } catch (error) {
+      await this.ctx.storage.put("lastRun", { ...lastRun, error: String(error) });
+      throw error;
+    }
+    await this.ctx.storage.put("lastRun", { ...lastRun, reportSent: true });
   }
 
   private async sendTelegram(blocks: string[]): Promise<void> {
