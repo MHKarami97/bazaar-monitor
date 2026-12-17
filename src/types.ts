@@ -2,6 +2,7 @@ export interface Env {
   MONITOR: DurableObjectNamespace<import("./monitor").Monitor>;
   TELEGRAM_BOT_TOKEN: string;
   TELEGRAM_CHAT_IDS: string;
+  REPORT_MODE?: string;
   ADMIN_KEY: string;
   APPS_COUNT: string;
   [key: `APPS_${number}`]: string;

@@ -3,6 +3,7 @@
     "botToken": "123456:ABC",
     "chatIds": ["123456789"]
   },
+  "reportMode": "changes",
   "adminKey": "a-long-random-string",
   "apps": [
     { "name": "اپ اول", "package": "ir.example.first", "token": "PISHKHAN_TOKEN_1" },

@@ -12,9 +12,14 @@ interface AppReport {
   installs: number;
   ratingCount: number;
   rating: number;
+  newReviews: number;
+  installsChanged: boolean;
+  hasErrors: boolean;
 }
 interface Progress { index: number; newReviews: number; items: AppReport[] }
-interface StatsReport { text: string; installs: number; ratingCount: number; rating: number }
+type StoredAppReport = Partial<AppReport> & Pick<AppReport, "line" | "installs" | "ratingCount" | "rating">;
+interface StatsReport { text: string; installs: number; ratingCount: number; rating: number; installsChanged: boolean }
+type ReportMode = "changes" | "all";
 interface LastRun {
   startedAt: string;
   finishedAt: string;
@@ -69,13 +74,29 @@ export class Monitor extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(Date.now() + INTERVAL_MS);
     const startedAt = new Date().toISOString();
 
+    const reportMode = parseReportMode(this.env.REPORT_MODE);
     const apps = this.loadApps();
-    const stored = await this.ctx.storage.get<Progress & { lines?: string[] }>("progress");
+    const stored = await this.ctx.storage.get<{
+      index: number;
+      newReviews: number;
+      lines?: string[];
+      items?: StoredAppReport[];
+    }>("progress");
     const progress: Progress = stored
       ? {
           index: stored.index,
           newReviews: stored.newReviews,
-          items: stored.items ?? (stored.lines ?? []).map((line) => ({ line, installs: -1, ratingCount: -1, rating: -1 })),
+          items: (
+            stored.items ?? (stored.lines ?? []).map((line): StoredAppReport => ({ line, installs: -1, ratingCount: -1, rating: -1 }))
+          ).map((item) => ({
+            line: item.line,
+            installs: item.installs,
+            ratingCount: item.ratingCount,
+            rating: item.rating,
+            newReviews: item.newReviews ?? 0,
+            installsChanged: item.installsChanged ?? false,
+            hasErrors: item.hasErrors ?? false,
+          })),
         }
       : { index: 0, newReviews: 0, items: [] };
 
@@ -92,12 +113,17 @@ export class Monitor extends DurableObject<Env> {
 
     await this.ctx.storage.delete("progress");
     const next = new Date(Date.now() + INTERVAL_MS).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" });
-    const lines = [...progress.items]
-      .sort((a, b) => b.installs - a.installs || b.ratingCount - a.ratingCount || b.rating - a.rating)
-      .map((item) => item.line);
+    const sorted = [...progress.items].sort(
+      (a, b) => b.installs - a.installs || b.ratingCount - a.ratingCount || b.rating - a.rating,
+    );
+    const relevant = reportMode === "all"
+      ? sorted
+      : sorted.filter((item) => item.newReviews > 0 || item.installsChanged || item.hasErrors);
+    const lines = relevant.map((item) => item.line);
     const report = [
       `📊 گزارش کافه‌بازار\nتعداد اپ: ${apps.length} | نظر جدید: ${progress.newReviews}`,
       ...lines,
+      ...(lines.length ? [] : ["📭 تغییر جدیدی نبود"]),
       `⏰ اجرای بعدی: ${next}`,
     ];
     const lastRun: LastRun = {
@@ -129,9 +155,11 @@ export class Monitor extends DurableObject<Env> {
 
   private async checkApp(app: App, progress: Progress): Promise<void> {
     const errors: string[] = [];
+    let newReviews = 0;
 
     try {
-      progress.newReviews += await this.checkReviews(app);
+      newReviews = await this.checkReviews(app);
+      progress.newReviews += newReviews;
     } catch (error) {
       errors.push(String(error));
     }
@@ -151,6 +179,9 @@ export class Monitor extends DurableObject<Env> {
       installs: stats?.installs ?? -1,
       ratingCount: stats?.ratingCount ?? -1,
       rating: stats?.rating ?? -1,
+      newReviews,
+      installsChanged: stats?.installsChanged ?? false,
+      hasErrors: errors.length > 0,
     });
   }
 
@@ -182,8 +213,14 @@ export class Monitor extends DurableObject<Env> {
 
     const added = previous?.ratingCount != null && current.ratingCount != null
       ? current.ratingCount - previous.ratingCount : 0;
-    const changed = previous?.installs && previous.installs !== current.installs
-      ? ` (قبلاً ${escapeHtml(previous.installs)})` : "";
+    const previousInstalls = parseInstalls(previous?.installs ?? null);
+    const currentInstalls = parseInstalls(current.installs);
+    const installsDelta = previous && previousInstalls >= 0 && currentInstalls >= 0
+      ? currentInstalls - previousInstalls : null;
+    const installsChanged = installsDelta != null
+      ? installsDelta !== 0
+      : Boolean(previous?.installs && previous.installs !== current.installs);
+    const changed = formatInstallsChange(previous?.installs ?? null, current.installs, installsDelta);
     const installs = current.installs ?? "نامشخص";
     const rating = current.rating?.toFixed(1) ?? "-";
     const ratingCount = current.ratingCount ?? "-";
@@ -191,9 +228,10 @@ export class Monitor extends DurableObject<Env> {
     return {
       text: `\n📥 نصب از بازار: <b>${escapeHtml(installs)}</b>${changed}` +
         `\n⭐ امتیاز: <b>${escapeHtml(rating)}</b> از <b>${escapeHtml(String(ratingCount))}</b> رأی${added ? ` (${added > 0 ? "+" : ""}${added})` : ""}`,
-      installs: parseInstalls(current.installs),
+      installs: currentInstalls,
       ratingCount: current.ratingCount ?? -1,
       rating: current.rating ?? -1,
+      installsChanged,
     };
   }
 }
@@ -202,13 +240,28 @@ function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function parseInstalls(value: string | null): number {
+function parseInstalls(value: string | null | undefined): number {
   if (!value) return -1;
   const match = value.replace(/,/g, "").match(/([\d.]+)\s*(Thousand|Million|[KM])?/i);
   if (!match) return -1;
   const unit = (match[2] ?? "").toLowerCase();
   const multiplier = unit === "k" || unit === "thousand" ? 1e3 : unit === "m" || unit === "million" ? 1e6 : 1;
   return Number(match[1]) * multiplier;
+}
+
+function formatInstallsChange(previous: string | null, current: string | null, delta: number | null): string {
+  if (!previous || previous === current) return "";
+  if (delta != null && delta !== 0) {
+    return delta > 0 ? ` (+${delta} بیشتر از قبل)` : ` (${delta} کمتر از قبل)`;
+  }
+  if (delta == null) return ` (قبلاً ${escapeHtml(previous)})`;
+  return "";
+}
+
+function parseReportMode(raw: string | undefined): ReportMode {
+  if (!raw || raw === "changes") return "changes";
+  if (raw === "all") return "all";
+  throw new Error(`Invalid REPORT_MODE "${raw}"; expected "changes" or "all"`);
 }
 
 function parseChatIds(raw: string): string[] {
