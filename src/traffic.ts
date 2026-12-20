@@ -3,8 +3,7 @@ import type { HostTraffic, SiteTraffic } from "./cloudflare";
 export function buildTrafficBlocks(reports: SiteTraffic[]): string[] {
   return reports.flatMap((report) => [
     buildBlock(report.name, "🕐 ۲۴ ساعت گذشته", report.last24h),
-    buildBlock(report.name, "📅 ۳۰ روز گذشته", report.last30d) +
-      "\n\nℹ️ عدد ۳۰ روزه ممکن است تخمینی باشد (نمونه‌برداری کلادفلر)",
+    buildBlock(report.name, "📅 ۳۰ روز گذشته", report.last30d),
   ]);
 }
 
@@ -37,7 +36,6 @@ function buildBlock(name: string, title: string, rows: HostTraffic[]): string {
       );
     }
   }
-  lines.push("", "ℹ️ «شروع بازدید» ورود از سایت دیگر یا مستقیم است (نه بازدیدکنندهٔ یکتا)");
   return lines.join("\n");
 }
 
@@ -45,7 +43,7 @@ function buildBlock(name: string, title: string, rows: HostTraffic[]): string {
 function shortHost(host: string, siteName: string): string {
   const name = siteName.toLowerCase();
   const value = host.toLowerCase();
-  if (value === name) return "دامنه اصلی";
+  if (value === name) return "Main";
   if (value.endsWith(`.${name}`)) return host.slice(0, -(name.length + 1));
   return host;
 }
