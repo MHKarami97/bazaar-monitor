@@ -1,9 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import { BazaarClient, appUrl } from "./bazaar";
 import { CloudflareAnalytics, type SiteTraffic } from "./cloudflare";
+import { SearchConsoleClient, type GscSiteReport } from "./searchconsole";
+import { buildGscBlocks } from "./searchconsole-report";
 import { TelegramNotifier } from "./telegram";
 import { buildTrafficBlocks, escapeHtml } from "./traffic";
-import type { App, Env, Site, Stats } from "./types";
+import type { App, Env, GscSite, Site, Stats } from "./types";
 
 const INTERVAL_MS = 12 * 60 * 60 * 1000;
 const BATCH_DELAY_MS = 60 * 1000;
@@ -123,11 +125,13 @@ export class Monitor extends DurableObject<Env> {
       : sorted.filter((item) => item.newReviews > 0 || item.installsChanged || item.hasErrors);
     const lines = relevant.map((item) => item.line);
     const trafficBlocks = await this.trafficReport();
+    const searchConsoleBlocks = await this.searchConsoleReport();
     const report = [
       `📊 گزارش کافه‌بازار\nتعداد اپ: ${apps.length} | نظر جدید: ${progress.newReviews}`,
       ...lines,
       ...(lines.length ? [] : ["📭 تغییر جدیدی نبود"]),
       ...trafficBlocks,
+      ...searchConsoleBlocks,
       `⏰ اجرای بعدی: ${next}`,
     ];
     const lastRun: LastRun = {
@@ -169,6 +173,31 @@ export class Monitor extends DurableObject<Env> {
       return [...buildTrafficBlocks(reports), ...errors];
     } catch (error) {
       return [`⚠️ گزارش ترافیک: ${escapeHtml(String(error))}`];
+    }
+  }
+
+  private async searchConsoleReport(): Promise<string[]> {
+    if (!this.env.GSC_SITES) return [];
+    try {
+      const sites = parseGscSites(this.env.GSC_SITES);
+      if (!sites.length) return [];
+
+      const clientId = this.env.GSC_OAUTH_CLIENT_ID;
+      const clientSecret = this.env.GSC_OAUTH_CLIENT_SECRET;
+      const refreshToken = this.env.GSC_REFRESH_TOKEN;
+      if (!clientId || !clientSecret || !refreshToken) return [];
+
+      const client = new SearchConsoleClient(clientId, clientSecret, refreshToken);
+      const results = await Promise.allSettled(sites.map((site) => client.siteReport(site)));
+      const reports: GscSiteReport[] = [];
+      const errors: string[] = [];
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") reports.push(result.value);
+        else errors.push(`⚠️ سرچ کنسول ${escapeHtml(sites[index].name)}: ${escapeHtml(String(result.reason))}`);
+      });
+      return [...buildGscBlocks(reports), ...errors];
+    } catch (error) {
+      return [`⚠️ گزارش سرچ کنسول: ${escapeHtml(String(error))}`];
     }
   }
 
@@ -295,6 +324,16 @@ function parseSites(raw: string): Site[] {
     const site = value as Partial<Site>;
     if (!site.name || !site.siteTag) throw new Error("Each site needs name and siteTag");
     return { name: site.name, siteTag: site.siteTag };
+  });
+}
+
+function parseGscSites(raw: string): GscSite[] {
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw new Error("GSC_SITES must be a JSON array");
+  return parsed.map((value) => {
+    const site = value as Partial<GscSite>;
+    if (!site.name || !site.siteUrl) throw new Error("Each search console site needs name and siteUrl");
+    return { name: site.name, siteUrl: site.siteUrl };
   });
 }
 

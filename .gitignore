@@ -2,3 +2,5 @@ node_modules/
 apps.config.json
 .secrets.tmp.json
 .wrangler/
+gsc-oauth-client.json
+gsc-token.json

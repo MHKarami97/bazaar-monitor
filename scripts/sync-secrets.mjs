@@ -21,6 +21,47 @@ for (const site of sites) {
   if (!site.name || !site.siteTag) throw new Error("cloudflare.sites entries need name and siteTag");
 }
 
+let gscSecrets = {};
+if (config.searchConsole) {
+  const gsc = config.searchConsole;
+  const gscSites = (gsc.sites ?? []).map((site) => ({ name: site.name, siteUrl: site.siteUrl }));
+  if (!gscSites.length) throw new Error("searchConsole.sites must contain at least one entry");
+  for (const site of gscSites) {
+    if (!site.name || !site.siteUrl) throw new Error("searchConsole.sites entries need name and siteUrl");
+  }
+  if (!gsc.oauthClientFile) {
+    throw new Error('searchConsole.oauthClientFile is required (path to the Google OAuth "Desktop app" client JSON)');
+  }
+  const client = readOauthClient(gsc.oauthClientFile);
+  let token;
+  try {
+    token = JSON.parse(readFileSync("gsc-token.json", "utf8"));
+  } catch (error) {
+    throw new Error('Cannot read gsc-token.json; run "npm run gsc-auth" first: ' + error.message);
+  }
+  if (!token.refresh_token) throw new Error("gsc-token.json has no refresh_token; run \"npm run gsc-auth\" again");
+  gscSecrets = {
+    GSC_OAUTH_CLIENT_ID: client.client_id,
+    GSC_OAUTH_CLIENT_SECRET: client.client_secret,
+    GSC_REFRESH_TOKEN: token.refresh_token,
+    GSC_SITES: JSON.stringify(gscSites),
+  };
+}
+
+function readOauthClient(file) {
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Error(`Cannot read searchConsole.oauthClientFile "${file}": ${error.message}`);
+  }
+  const client = raw.installed ?? raw.web ?? raw;
+  if (!client.client_id || !client.client_secret) {
+    throw new Error("searchConsole.oauthClientFile must be a Google OAuth client JSON with client_id and client_secret");
+  }
+  return client;
+}
+
 const secrets = {
   TELEGRAM_BOT_TOKEN: config.telegram.botToken,
   TELEGRAM_CHAT_IDS: JSON.stringify(chatIds),
@@ -35,6 +76,7 @@ const secrets = {
         SITES: JSON.stringify(sites),
       }
     : {}),
+  ...gscSecrets,
 };
 
 try {

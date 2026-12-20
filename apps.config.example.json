@@ -9,6 +9,10 @@
     "accountId": "00000000000000000000000000000000",
     "sites": [{ "name": "example.com", "siteTag": "00000000000000000000000000000000" }]
   },
+  "searchConsole": {
+    "oauthClientFile": "gsc-oauth-client.json",
+    "sites": [{ "name": "example.com", "siteUrl": "sc-domain:example.com" }]
+  },
   "adminKey": "a-long-random-string",
   "apps": [
     { "name": "اپ اول", "package": "ir.example.first", "token": "PISHKHAN_TOKEN_1" },
