@@ -1,12 +1,10 @@
 import type { HostTraffic, SiteTraffic } from "./cloudflare";
 
-const LEGEND = "👤 بازدید (visits) | 👁 بازدید صفحه (pageviews)";
-
 export function buildTrafficBlocks(reports: SiteTraffic[]): string[] {
   return reports.flatMap((report) => [
     buildBlock(report.name, "🕐 ۲۴ ساعت گذشته", report.last24h),
     buildBlock(report.name, "📅 ۳۰ روز گذشته", report.last30d) +
-      "\nℹ️ عدد ۳۰ روزه ممکن است تخمینی باشد (نمونه‌برداری کلادفلر)",
+      "\n\nℹ️ عدد ۳۰ روزه ممکن است تخمینی باشد (نمونه‌برداری کلادفلر)",
   ]);
 }
 
@@ -23,12 +21,33 @@ function buildBlock(name: string, title: string, rows: HostTraffic[]): string {
     { visits: 0, pageviews: 0 },
   );
 
-  return [
-    `📈 ترافیک <b>${escapeHtml(name)}</b> — ${title}`,
-    LEGEND,
-    `مجموع: 👤 ${format(totals.visits)} | 👁 ${format(totals.pageviews)}`,
-    ...sorted.map((row) => `• ${escapeHtml(row.host)} — 👤 ${format(row.visits)} | 👁 ${format(row.pageviews)}`),
-  ].join("\n");
+  const lines = [
+    `📊 <b>ترافیک ${escapeHtml(name)}</b>`,
+    title,
+    "",
+    `👤 شروع بازدید: <b>${format(totals.visits)}</b>  |  👁 بازدید صفحه: <b>${format(totals.pageviews)}</b>`,
+    "────────────",
+  ];
+  if (!sorted.length) {
+    lines.push("- ترافیکی ثبت نشده");
+  } else {
+    for (const row of sorted) {
+      lines.push(
+        `• <b>${escapeHtml(shortHost(row.host, name))}</b> - 👤 ${format(row.visits)} | 👁 ${format(row.pageviews)}`,
+      );
+    }
+  }
+  lines.push("", "ℹ️ «شروع بازدید» ورود از سایت دیگر یا مستقیم است (نه بازدیدکنندهٔ یکتا)");
+  return lines.join("\n");
+}
+
+// The site name is already in the header, so show only the subdomain part.
+function shortHost(host: string, siteName: string): string {
+  const name = siteName.toLowerCase();
+  const value = host.toLowerCase();
+  if (value === name) return "دامنه اصلی";
+  if (value.endsWith(`.${name}`)) return host.slice(0, -(name.length + 1));
+  return host;
 }
 
 function format(value: number): string {

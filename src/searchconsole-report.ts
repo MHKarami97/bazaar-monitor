@@ -26,47 +26,47 @@ function buildSiteBlocks(report: GscSiteReport): string[] {
 
 function buildDayBlock(report: GscSiteReport, name: string): string {
   const lines = [
-    `🔍 سرچ کنسول <b>${name}</b> — آخرین روز داده (${report.latestDate})`,
+    `🔍 سرچ کنسول <b>${name}</b> - آخرین روز داده (${report.latestDate})`,
     totalsLine(report.day.total),
     "📊 به تفکیک ساب‌دامین:",
   ];
   for (const row of report.day.hosts) lines.push(rowLine(row));
-  if (!report.day.hosts.length) lines.push("— داده‌ای نیست");
+  if (!report.day.hosts.length) lines.push("- داده‌ای نیست");
   lines.push("ℹ️ دادهٔ گوگل ۲ تا ۳ روز تأخیر دارد");
   return lines.join("\n");
 }
 
 function buildMonthBlock(report: GscSiteReport, name: string): string {
   const lines = [
-    `🔍 سرچ کنسول <b>${name}</b> — ۳۰ روز گذشته (${report.from30} تا ${report.to30})`,
+    `🔍 سرچ کنسول <b>${name}</b> - ۳۰ روز گذشته (${report.from30} تا ${report.to30})`,
     totalsLine(report.month.total),
     "📊 به تفکیک ساب‌دامین:",
   ];
   for (const row of report.month.hosts) lines.push(rowLine(row));
-  if (!report.month.hosts.length) lines.push("— داده‌ای نیست");
+  if (!report.month.hosts.length) lines.push("- داده‌ای نیست");
   lines.push(shareLine("📱 دستگاه", report.month.devices, report.month.total, (key) => DEVICE_LABELS[key] ?? key));
   lines.push(shareLine("🌍 کشور", report.month.countries, report.month.total, (key) => key));
   return lines.join("\n");
 }
 
 function buildQueriesBlock(report: GscSiteReport, name: string): string {
-  const lines = [`🔑 کلیدواژه‌های پرجستجو — <b>${name}</b>`, "🗓 ۳۰ روز گذشته:"];
+  const lines = [`🔑 کلیدواژه‌های پرجستجو - <b>${name}</b>`, "🗓 ۳۰ روز گذشته:"];
   for (const row of report.monthQueries) lines.push(queryLine(row));
-  if (!report.monthQueries.length) lines.push("— کلیدواژه‌ای نیست");
+  if (!report.monthQueries.length) lines.push("- کلیدواژه‌ای نیست");
   lines.push(`📆 آخرین روز (${report.latestDate}):`);
   for (const row of report.dayQueries) lines.push(queryLine(row));
-  if (!report.dayQueries.length) lines.push("— کلیدواژه‌ای نیست");
+  if (!report.dayQueries.length) lines.push("- کلیدواژه‌ای نیست");
   lines.push("ℹ️ کوئری‌های کم‌تکرار توسط گوگل حذف می‌شوند");
   return lines.join("\n");
 }
 
 function buildPagesBlock(report: GscSiteReport, name: string): string {
-  const lines = [`📄 برترین صفحات — <b>${name}</b> (۳۰ روز گذشته)`];
+  const lines = [`📄 برترین صفحات - <b>${name}</b> (۳۰ روز گذشته)`];
   const pages = report.month.topPages.filter((row) => row.clicks > 0 || row.impressions > 0);
   for (const row of pages) {
-    lines.push(`${metricsText(row)} — ${escapeHtml(truncate(row.key, MAX_PAGE_LENGTH))}`);
+    lines.push(`${metricsText(row)} - ${escapeHtml(truncate(row.key, MAX_PAGE_LENGTH))}`);
   }
-  if (!pages.length) lines.push("— داده‌ای نیست");
+  if (!pages.length) lines.push("- داده‌ای نیست");
   return lines.join("\n");
 }
 
@@ -75,11 +75,11 @@ function totalsLine(total: GscTotals): string {
 }
 
 function rowLine(row: GscRow): string {
-  return `• <b>${escapeHtml(row.key)}</b> — ${metricsText(row)}`;
+  return `• <b>${escapeHtml(row.key)}</b> - ${metricsText(row)}`;
 }
 
 function queryLine(row: GscRow): string {
-  return `• ${escapeHtml(truncate(row.key, MAX_QUERY_LENGTH))} — ${metricsText(row)}`;
+  return `• ${escapeHtml(truncate(row.key, MAX_QUERY_LENGTH))} - ${metricsText(row)}`;
 }
 
 function metricsText(row: GscTotals): string {
@@ -89,7 +89,7 @@ function metricsText(row: GscTotals): string {
 }
 
 function shareLine(label: string, rows: GscRow[], total: GscTotals, rename: (key: string) => string): string {
-  if (!rows.length) return `${label}: —`;
+  if (!rows.length) return `${label}: -`;
   const base = total.clicks > 0 ? total.clicks : total.impressions;
   const parts = rows.map((row) => {
     const value = total.clicks > 0 ? row.clicks : row.impressions;

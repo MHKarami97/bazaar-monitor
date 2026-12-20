@@ -130,7 +130,6 @@ export class Monitor extends DurableObject<Env> {
       `📊 گزارش کافه‌بازار\nتعداد اپ: ${apps.length} | نظر جدید: ${progress.newReviews}`,
       ...lines,
       ...(lines.length ? [] : ["📭 تغییر جدیدی نبود"]),
-      ...trafficBlocks,
       ...searchConsoleBlocks,
       `⏰ اجرای بعدی: ${next}`,
     ];
@@ -145,6 +144,7 @@ export class Monitor extends DurableObject<Env> {
     await this.ctx.storage.put("lastRun", lastRun);
     try {
       await this.sendTelegram(report);
+      if (trafficBlocks.length) await this.sendTelegram(trafficBlocks);
     } catch (error) {
       await this.ctx.storage.put("lastRun", { ...lastRun, error: String(error) });
       throw error;
