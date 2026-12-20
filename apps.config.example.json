@@ -4,6 +4,11 @@
     "chatIds": ["123456789"]
   },
   "reportMode": "changes",
+  "cloudflare": {
+    "apiToken": "API_TOKEN_WITH_ACCOUNT_ANALYTICS_READ",
+    "accountId": "00000000000000000000000000000000",
+    "sites": [{ "name": "example.com", "siteTag": "00000000000000000000000000000000" }]
+  },
   "adminKey": "a-long-random-string",
   "apps": [
     { "name": "اپ اول", "package": "ir.example.first", "token": "PISHKHAN_TOKEN_1" },

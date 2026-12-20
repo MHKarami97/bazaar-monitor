@@ -1,7 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { BazaarClient, appUrl } from "./bazaar";
+import { CloudflareAnalytics, type SiteTraffic } from "./cloudflare";
 import { TelegramNotifier } from "./telegram";
-import type { App, Env, Stats } from "./types";
+import { buildTrafficBlocks, escapeHtml } from "./traffic";
+import type { App, Env, Site, Stats } from "./types";
 
 const INTERVAL_MS = 12 * 60 * 60 * 1000;
 const BATCH_DELAY_MS = 60 * 1000;
@@ -120,10 +122,12 @@ export class Monitor extends DurableObject<Env> {
       ? sorted
       : sorted.filter((item) => item.newReviews > 0 || item.installsChanged || item.hasErrors);
     const lines = relevant.map((item) => item.line);
+    const trafficBlocks = await this.trafficReport();
     const report = [
       `📊 گزارش کافه‌بازار\nتعداد اپ: ${apps.length} | نظر جدید: ${progress.newReviews}`,
       ...lines,
       ...(lines.length ? [] : ["📭 تغییر جدیدی نبود"]),
+      ...trafficBlocks,
       `⏰ اجرای بعدی: ${next}`,
     ];
     const lastRun: LastRun = {
@@ -142,6 +146,30 @@ export class Monitor extends DurableObject<Env> {
       throw error;
     }
     await this.ctx.storage.put("lastRun", { ...lastRun, reportSent: true });
+  }
+
+  private async trafficReport(): Promise<string[]> {
+    if (!this.env.SITES) return [];
+    try {
+      const sites = parseSites(this.env.SITES);
+      if (!sites.length) return [];
+
+      const apiToken = this.env.CLOUDFLARE_API_TOKEN;
+      const accountId = this.env.CLOUDFLARE_ACCOUNT_ID;
+      if (!apiToken || !accountId) return ["⚠️ گزارش ترافیک: CLOUDFLARE_API_TOKEN یا CLOUDFLARE_ACCOUNT_ID تنظیم نشده"];
+
+      const analytics = new CloudflareAnalytics(apiToken);
+      const results = await Promise.allSettled(sites.map((site) => analytics.siteTraffic(accountId, site)));
+      const reports: SiteTraffic[] = [];
+      const errors: string[] = [];
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") reports.push(result.value);
+        else errors.push(`⚠️ ترافیک ${escapeHtml(sites[index].name)}: ${escapeHtml(String(result.reason))}`);
+      });
+      return [...buildTrafficBlocks(reports), ...errors];
+    } catch (error) {
+      return [`⚠️ گزارش ترافیک: ${escapeHtml(String(error))}`];
+    }
   }
 
   private async sendTelegram(blocks: string[]): Promise<void> {
@@ -236,10 +264,6 @@ export class Monitor extends DurableObject<Env> {
   }
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
 function parseInstalls(value: string | null | undefined): number {
   if (!value) return -1;
   const match = value.replace(/,/g, "").match(/([\d.]+)\s*(Thousand|Million|[KM])?/i);
@@ -262,6 +286,16 @@ function parseReportMode(raw: string | undefined): ReportMode {
   if (!raw || raw === "changes") return "changes";
   if (raw === "all") return "all";
   throw new Error(`Invalid REPORT_MODE "${raw}"; expected "changes" or "all"`);
+}
+
+function parseSites(raw: string): Site[] {
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw new Error("SITES must be a JSON array");
+  return parsed.map((value) => {
+    const site = value as Partial<Site>;
+    if (!site.name || !site.siteTag) throw new Error("Each site needs name and siteTag");
+    return { name: site.name, siteTag: site.siteTag };
+  });
 }
 
 function parseChatIds(raw: string): string[] {

@@ -6,7 +6,12 @@ export interface Env {
   ADMIN_KEY: string;
   APPS_COUNT: string;
   [key: `APPS_${number}`]: string;
+  CLOUDFLARE_API_TOKEN?: string;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  SITES?: string;
 }
+
+export interface Site { name: string; siteTag: string }
 
 export interface App { name: string; package: string; token: string }
 export interface Review { id: number; text: string | null; rate: number }
