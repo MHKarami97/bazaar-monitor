@@ -7,7 +7,7 @@ import { TelegramNotifier } from "./telegram";
 import { buildTrafficBlocks, escapeHtml } from "./traffic";
 import type { App, Env, GscSite, Site, Stats } from "./types";
 
-const INTERVAL_MS = 12 * 60 * 60 * 1000;
+const INTERVAL_MS = 6 * 60 * 60 * 1000;
 const BATCH_DELAY_MS = 60 * 1000;
 const BATCH_SIZE = 8; // keeps each run under the 50 subrequest limit of the free plan
 
@@ -42,7 +42,7 @@ export class Monitor extends DurableObject<Env> {
   async runNow(): Promise<string> {
     if (!this.chatIds.length) return "No Telegram chat IDs configured. Set telegram.chatIds in apps.config.json and run npm run secrets.";
     await this.ctx.storage.setAlarm(Date.now() + 1000);
-    return "Scheduled. Next runs repeat every 12 hours.";
+    return "Scheduled. Next runs repeat every 6 hours.";
   }
 
   async telegramStatus(): Promise<{ chatIds: string[] }> {
@@ -116,7 +116,6 @@ export class Monitor extends DurableObject<Env> {
     }
 
     await this.ctx.storage.delete("progress");
-    const next = new Date(Date.now() + INTERVAL_MS).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" });
     const sorted = [...progress.items].sort(
       (a, b) => b.installs - a.installs || b.ratingCount - a.ratingCount || b.rating - a.rating,
     );
@@ -131,7 +130,6 @@ export class Monitor extends DurableObject<Env> {
       ...lines,
       ...(lines.length ? [] : ["📭 تغییر جدیدی نبود"]),
       ...searchConsoleBlocks,
-      `⏰ اجرای بعدی: ${next}`,
     ];
     const lastRun: LastRun = {
       startedAt,

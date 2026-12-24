@@ -10,7 +10,7 @@ curl.exe -X POST -H "Authorization: Bearer ADMIN_KEY" https://bazaar-monitor.YOU
 curl.exe -H "Authorization: Bearer ADMIN_KEY" https://bazaar-monitor.YOUR-SUBDOMAIN.workers.dev/status
 ```
 
-- Run `/run` once. The alarm then repeats every 12 hours.
+- Run `/run` once. The alarm then repeats every 6 hours.
 - After editing the app list or config, run `npm run secrets` again.
 - `reportMode` controls the Telegram summary: `"changes"` (default) lists only apps with new reviews, install changes, or errors; `"all"` lists every app.
 - `cloudflare` adds Cloudflare Web Analytics traffic to the same report: `apiToken` needs Account Analytics Read, `accountId` is the account tag, and each entry of `sites` maps a `name` to its Web Analytics `siteTag` (the token in the JS snippet). Traffic is grouped by `requestHost` (subdomain) for the last 24 hours and last 30 days and is sent as its own Telegram message, separate from the app report. `visits` (shown as «شروع بازدید») is Cloudflare's Visits metric: page views whose referrer is another site or direct, so it is not a unique-visitor count and can be 0 for a subdomain whose page views all come from internal navigation; the API does not expose unique visitors here. The 30-day figure may be sampled by Cloudflare, so it is an estimate.
