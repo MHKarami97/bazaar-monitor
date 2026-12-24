@@ -170,7 +170,13 @@ export class Monitor extends DurableObject<Env> {
         if (result.status === "fulfilled") reports.push(result.value);
         else errors.push(`⚠️ ترافیک ${escapeHtml(sites[index].name)}: ${escapeHtml(String(result.reason))}`);
       });
-      return [...buildTrafficBlocks(reports), ...errors];
+      const previousReports = (
+        await Promise.all(reports.map((report) => this.ctx.storage.get<SiteTraffic>(`traffic:${report.name}`)))
+      ).filter((report): report is SiteTraffic => report != null);
+      await Promise.all(
+        reports.map((report) => this.ctx.storage.put(`traffic:${report.name}`, report)),
+      );
+      return [...buildTrafficBlocks(reports, previousReports), ...errors];
     } catch (error) {
       return [`⚠️ گزارش ترافیک: ${escapeHtml(String(error))}`];
     }
