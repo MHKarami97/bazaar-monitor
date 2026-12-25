@@ -56,7 +56,7 @@ function formatChange(current: number, previous: number | null): string {
   if (previous == null) return "";
   const delta = current - previous;
   if (delta === 0) return "";
-  return delta > 0 ? ` (+${format(delta)} بیشتر از قبل)` : ` (${format(delta)} کمتر از قبل)`;
+  return delta > 0 ? ` (+${format(delta)})` : ` (${format(delta)})`;
 }
 
 // The site name is already in the header, so show only the subdomain part.
